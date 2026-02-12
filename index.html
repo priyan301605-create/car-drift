@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Drift King</title>
+<style>
+    body {
+        margin: 0;
+        overflow: hidden;
+        background: #2c3e50;
+    }
+    canvas {
+        display: block;
+        margin: auto;
+        background: #3b7a57; /* grass */
+    }
+    #score {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        color: white;
+        font-family: Arial;
+        font-size: 20px;
+    }
+</style>
+</head>
+<body>
+
+<div id="score">Drift Score: 0</div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let driftScore = 0;
+
+let car = {
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    width: 50,
+    height: 25,
+    speed: 0,
+    maxSpeed: 8,
+    acceleration: 0.25,
+    friction: 0.98,
+    sideFriction: 0.85,
+    angle: 0,
+    turnSpeed: 0.05,
+    velocityX: 0,
+    velocityY: 0
+};
+
+let keys = {};
+let tireMarks = [];
+
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+function update() {
+
+    // Acceleration
+    if (keys["ArrowUp"]) car.speed += car.acceleration;
+    if (keys["ArrowDown"]) car.speed -= car.acceleration;
+
+    car.speed = Math.max(-car.maxSpeed/2, Math.min(car.maxSpeed, car.speed));
+
+    // Turning
+    if (Math.abs(car.speed) > 0.1) {
+        if (keys["ArrowLeft"]) car.angle -= car.turnSpeed;
+        if (keys["ArrowRight"]) car.angle += car.turnSpeed;
+    }
+
+    // Forward force
+    let forwardX = Math.cos(car.angle);
+    let forwardY = Math.sin(car.angle);
+
+    car.velocityX += forwardX * car.speed * 0.1;
+    car.velocityY += forwardY * car.speed * 0.1;
+
+    // Side drift calculation
+    let rightX = Math.cos(car.angle + Math.PI/2);
+    let rightY = Math.sin(car.angle + Math.PI/2);
+
+    let sideVelocity = car.velocityX * rightX + car.velocityY * rightY;
+
+    car.velocityX -= rightX * sideVelocity * (1 - car.sideFriction);
+    car.velocityY -= rightY * sideVelocity * (1 - car.sideFriction);
+
+    // Drift scoring
+    if (Math.abs(sideVelocity) > 1 && Math.abs(car.speed) > 2) {
+        driftScore += Math.floor(Math.abs(sideVelocity));
+        tireMarks.push({x: car.x, y: car.y, life: 60});
+    }
+
+    // Apply friction
+    car.velocityX *= car.friction;
+    car.velocityY *= car.friction;
+
+    car.x += car.velocityX;
+    car.y += car.velocityY;
+
+    // Track boundaries (road in center)
+    let roadMargin = 200;
+    if (car.x < roadMargin || car.x > canvas.width - roadMargin ||
+        car.y < roadMargin || car.y > canvas.height - roadMargin) {
+        car.velocityX *= 0.8;
+        car.velocityY *= 0.8;
+    }
+
+    document.getElementById("score").innerText = "Drift Score: " + driftScore;
+}
+
+function drawTrack() {
+    ctx.fillStyle = "#555"; // road
+    ctx.fillRect(200, 200, canvas.width - 400, canvas.height - 400);
+}
+
+function drawCar() {
+    ctx.save();
+    ctx.translate(car.x, car.y);
+    ctx.rotate(car.angle);
+
+    // Car body
+    ctx.fillStyle = "red";
+    ctx.fillRect(-car.width/2, -car.height/2, car.width, car.height);
+
+    // Windows
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, -car.height/2, car.width/2, car.height);
+
+    ctx.restore();
+}
+
+function drawTireMarks() {
+    for (let i = tireMarks.length - 1; i >= 0; i--) {
+        let mark = tireMarks[i];
+        ctx.fillStyle = "rgba(0,0,0," + (mark.life/60) + ")";
+        ctx.beginPath();
+        ctx.arc(mark.x, mark.y, 3, 0, Math.PI*2);
+        ctx.fill();
+
+        mark.life--;
+        if (mark.life <= 0) tireMarks.splice(i,1);
+    }
+}
+
+function gameLoop() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawTrack();
+    update();
+    drawTireMarks();
+    drawCar();
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+
+</body>
+</html>
